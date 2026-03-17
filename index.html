@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Lightning Showdown Hold'em</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --felt: #0a4a2e;
+    --felt-light: #0d5c38;
+    --gold: #f5c842;
+    --neon-green: #39ff14;
+    --neon-cyan: #00f5ff;
+    --neon-pink: #ff2d78;
+    --card-bg: #fdfaf0;
+    --card-border: #e8e0c8;
+    --red: #e8192c;
+    --dark: #061a0f;
+    --panel-bg: rgba(3,18,10,0.85);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width:100%; height:100%; background:var(--dark); font-family:'Rajdhani',sans-serif; overflow:hidden; user-select:none; }
+  body { display:flex; align-items:center; justify-content:center; }
+
+  #game { width:100vw; height:100vh; max-width:1200px; max-height:720px; position:relative; display:flex; flex-direction:column; overflow:hidden; }
+
+  /* FELT */
+  #table-bg { position:absolute; inset:0; background:radial-gradient(ellipse 90% 85% at 50% 55%, var(--felt-light) 0%, var(--felt) 55%, #072318 100%); border-radius:50%/12%; }
+  #table-bg::before { content:''; position:absolute; inset:6px; border-radius:50%/12%; border:2px solid rgba(245,200,66,0.3); box-shadow:0 0 30px rgba(245,200,66,0.1),inset 0 0 60px rgba(0,0,0,0.3); pointer-events:none; }
+  #table-bg::after { content:''; position:absolute; inset:0; background:url("data:image/svg+xml,%3Csvg width='4' height='4' viewBox='0 0 4 4' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='4' height='4' fill='none'/%3E%3Ccircle cx='1' cy='1' r='0.5' fill='rgba(255,255,255,0.015)'/%3E%3C/svg%3E"); pointer-events:none; border-radius:50%/12%; }
+
+  /* LAYOUT */
+  #main-layout { position:relative; z-index:2; display:grid; grid-template-columns:1fr 180px; grid-template-rows:auto 1fr auto auto; height:100%; padding:12px 12px 12px 16px; gap:8px; }
+
+  /* HEADER */
+  #header { grid-column:1/2; display:flex; align-items:center; justify-content:space-between; padding:0 8px; }
+  #title-wrap h1 { font-family:'Orbitron',monospace; font-size:clamp(16px,2.2vw,26px); font-weight:900; color:var(--gold); text-shadow:0 0 10px var(--gold),0 0 30px rgba(245,200,66,0.5),0 0 60px rgba(245,200,66,0.2); letter-spacing:2px; line-height:1; }
+  #title-wrap span { font-family:'Orbitron',monospace; font-size:10px; color:var(--neon-cyan); text-shadow:0 0 8px var(--neon-cyan); letter-spacing:4px; display:block; margin-top:2px; }
+  #balance-wrap { text-align:right; }
+  #balance-label { font-size:10px; color:rgba(255,255,255,0.5); letter-spacing:2px; text-transform:uppercase; }
+  #balance-display { font-family:'Orbitron',monospace; font-size:clamp(18px,2.5vw,30px); font-weight:700; color:#fff; text-shadow:0 0 10px rgba(57,255,20,0.5); }
+  #balance-display.win-flash { animation:balFlash 0.6s ease; }
+  @keyframes balFlash { 0%,100%{color:#fff;} 50%{color:var(--neon-green);text-shadow:0 0 20px var(--neon-green);} }
+
+  /* PAYTABLE */
+  #paytable { grid-column:2/3; grid-row:1/5; background:var(--panel-bg); border:1px solid rgba(245,200,66,0.25); border-radius:10px; padding:10px 8px; display:flex; flex-direction:column; box-shadow:0 0 20px rgba(0,0,0,0.5),inset 0 0 20px rgba(0,0,0,0.3); overflow:hidden; }
+  #paytable h3 { font-family:'Orbitron',monospace; font-size:9px; color:var(--gold); text-shadow:0 0 8px var(--gold); letter-spacing:1.5px; text-align:center; border-bottom:1px solid rgba(245,200,66,0.2); padding-bottom:6px; margin-bottom:6px; flex-shrink:0; }
+  .pay-row { display:flex; align-items:center; justify-content:space-between; padding:3px 2px; border-radius:4px; transition:background 0.2s; flex-shrink:0; }
+  .pay-row.highlight { background:rgba(245,200,66,0.15); border:1px solid rgba(245,200,66,0.4); }
+  .pay-icon { font-size:13px; width:20px; text-align:center; }
+  .pay-name { font-size:9px; color:rgba(255,255,255,0.8); font-weight:600; flex:1; padding-left:4px; letter-spacing:0.3px; }
+  .pay-mult { font-family:'Orbitron',monospace; font-size:9px; font-weight:700; color:var(--gold); text-shadow:0 0 6px rgba(245,200,66,0.6); }
+  .glow-line { height:1px; background:linear-gradient(90deg,transparent,rgba(245,200,66,0.4),transparent); margin:4px 0; }
+
+  /* PLAY AREA */
+  #play-area { grid-column:1/2; grid-row:2/4; display:flex; flex-direction:column; justify-content:space-around; padding:0 8px; }
+  .hand-row { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .hand-label { font-family:'Orbitron',monospace; font-size:10px; color:rgba(255,255,255,0.5); letter-spacing:2px; text-transform:uppercase; }
+  .hand-label.active { color:var(--neon-cyan); text-shadow:0 0 8px var(--neon-cyan); }
+  .cards-row { display:flex; gap:6px; align-items:center; }
+  #community-row { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  #community-label { font-size:10px; color:rgba(255,255,255,0.4); letter-spacing:2px; font-family:'Orbitron',monospace; }
+  #community-cards { display:flex; gap:6px; }
+
+  /* HAND RESULT */
+  .hand-result { font-family:'Orbitron',monospace; font-size:9px; padding:3px 10px; border-radius:20px; letter-spacing:1px; font-weight:700; opacity:0; transition:opacity 0.3s; min-height:22px; }
+  .hand-result.show { opacity:1; }
+  .hand-result.player-res { background:rgba(57,255,20,0.15); border:1px solid rgba(57,255,20,0.4); color:var(--neon-green); text-shadow:0 0 6px var(--neon-green); }
+  .hand-result.house-res { background:rgba(255,45,120,0.12); border:1px solid rgba(255,45,120,0.3); color:#ff6699; }
+
+  /* ═══ CARD FLIP SYSTEM ═══════════════════════════════════════════════════ */
+
+  /* The outer wrapper sets the 3D perspective */
+  .card-wrap {
+    width: clamp(52px,5.5vw,70px);
+    height: clamp(72px,7.8vw,98px);
+    perspective: 700px;
+    flex-shrink: 0;
+    position: relative;
+  }
+
+  /* Slide-in animation when a card is first added to the DOM */
+  .card-wrap.slide-in {
+    animation: cardSlideIn 0.38s cubic-bezier(0.34,1.4,0.64,1) both;
+  }
+  @keyframes cardSlideIn {
+    from { transform: translateY(-45px) scale(0.65); opacity: 0; }
+    to   { transform: translateY(0)     scale(1);    opacity: 1; }
+  }
+
+  /* The inner div is the 3D-rotating piece.
+     Default = face-down (rotateY 180deg shows the back) */
+  .card-inner {
+    width: 100%; height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transform: rotateY(180deg);
+    /* Relaxed flip — 0.5s, ease-in-out feel */
+    transition: transform 0.5s cubic-bezier(0.42, 0, 0.58, 1);
+  }
+  /* When .flipped is added, card turns face-up */
+  .card-inner.flipped {
+    transform: rotateY(0deg);
+  }
+
+  /* Both faces */
+  .card-face {
+    position: absolute; inset: 0;
+    border-radius: 7px;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.55);
+  }
+
+  /* ── FRONT (face-up) ── */
+  .card-front {
+    background: var(--card-bg);
+    border: 1.5px solid var(--card-border);
+    display: flex; flex-direction: column;
+    justify-content: space-between;
+    padding: 4px;
+    transform: rotateY(0deg); /* faces forward */
+  }
+  /* Gold highlight for winning cards */
+  .card-wrap.winner .card-front {
+    box-shadow: 0 0 18px var(--gold), 0 4px 14px rgba(0,0,0,0.55);
+    border-color: var(--gold);
+  }
+
+  /* ── BACK (face-down) ── */
+  .card-back {
+    transform: rotateY(180deg); /* faces backward = shown when inner is 180deg */
+    background:
+      repeating-linear-gradient(
+        135deg,
+        #1c3f9e 0px, #1c3f9e 5px,
+        #122e7a 5px, #122e7a 10px
+      );
+    border: 1.5px solid #2a4acc;
+    overflow: hidden;
+  }
+  /* Inner border ring on back */
+  .card-back::before {
+    content: '';
+    position: absolute; inset: 5px;
+    border-radius: 4px;
+    border: 1.5px solid rgba(255,255,255,0.2);
+  }
+  /* Suit watermark */
+  .card-back::after {
+    content: '♠';
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+    font-size: clamp(18px,2vw,26px);
+    color: rgba(255,255,255,0.11);
+    pointer-events: none;
+  }
+
+  /* Card text */
+  .card-corner { line-height: 1.1; }
+  .card-corner.top-left  { align-self: flex-start; }
+  .card-corner.bot-right { align-self: flex-end; transform: rotate(180deg); }
+  .card-rank { font-family:'Rajdhani',sans-serif; font-size:clamp(12px,1.4vw,17px); font-weight:700; display:block; line-height:1; }
+  .card-suit-s { font-size:clamp(9px,1vw,13px); display:block; line-height:1; }
+  .card-center { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-size:clamp(20px,2.2vw,30px); line-height:1; }
+  .red { color: var(--red); }
+  .blk { color: #111; }
+
+  /* ════════════════════════════════════════════════════════════════════════ */
+
+  /* BET AREA */
+  #bet-area { grid-column:1/2; grid-row:4/5; background:rgba(0,0,0,0.35); border:1px solid rgba(245,200,66,0.15); border-radius:12px; padding:10px 14px; display:flex; align-items:center; gap:14px; backdrop-filter:blur(4px); }
+  .ante-label { font-family:'Orbitron',monospace; font-size:10px; color:rgba(255,255,255,0.5); letter-spacing:2px; white-space:nowrap; }
+  #chips-row { display:flex; gap:6px; flex-wrap:nowrap; }
+  .chip-btn { width:clamp(36px,4vw,50px); height:clamp(36px,4vw,50px); border-radius:50%; border:3px solid; cursor:pointer; font-family:'Bebas Neue',sans-serif; font-size:clamp(10px,1.2vw,14px); font-weight:700; letter-spacing:0.5px; display:flex; align-items:center; justify-content:center; transition:transform 0.15s,box-shadow 0.15s; position:relative; flex-shrink:0; }
+  .chip-btn::before { content:''; position:absolute; inset:4px; border-radius:50%; border:1.5px dashed currentColor; opacity:0.4; }
+  .chip-btn:hover { transform:scale(1.12) translateY(-2px); }
+  .chip-btn:active { transform:scale(0.95); }
+  .chip-btn.selected { transform:scale(1.15) translateY(-4px); }
+  .chip-5   { background:#e8192c; border-color:#ff6680; color:#fff; box-shadow:0 4px 12px rgba(232,25,44,0.4); }
+  .chip-10  { background:#1a5fd4; border-color:#6699ff; color:#fff; box-shadow:0 4px 12px rgba(26,95,212,0.4); }
+  .chip-25  { background:#22a855; border-color:#66dd99; color:#fff; box-shadow:0 4px 12px rgba(34,168,85,0.4); }
+  .chip-50  { background:#333;    border-color:#aaa;    color:#fff; box-shadow:0 4px 12px rgba(0,0,0,0.5); }
+  .chip-100 { background:#7c29d4; border-color:#cc88ff; color:#fff; box-shadow:0 4px 12px rgba(124,41,212,0.4); }
+  .chip-250 { background:#e8a000; border-color:#ffe066; color:#fff; box-shadow:0 4px 12px rgba(232,160,0,0.5); }
+  #bet-mid { display:flex; flex-direction:column; gap:5px; flex:1; }
+  #bet-slider { -webkit-appearance:none; width:100%; height:6px; border-radius:3px; background:linear-gradient(to right,var(--neon-green) 0%,var(--neon-green) var(--pct,0%),rgba(255,255,255,0.15) var(--pct,0%),rgba(255,255,255,0.15) 100%); outline:none; cursor:pointer; }
+  #bet-slider::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:var(--gold); box-shadow:0 0 8px var(--gold); cursor:pointer; transition:transform 0.1s; }
+  #bet-slider::-webkit-slider-thumb:hover { transform:scale(1.2); }
+  #bet-amount-display { font-family:'Orbitron',monospace; font-size:clamp(18px,2.2vw,26px); font-weight:900; color:var(--gold); text-shadow:0 0 10px rgba(245,200,66,0.6); text-align:center; letter-spacing:1px; }
+  #bet-sub { font-size:10px; color:rgba(255,255,255,0.35); text-align:center; letter-spacing:1px; }
+  #deal-btn { padding:0 clamp(18px,2.5vw,32px); height:clamp(52px,6vw,70px); background:linear-gradient(135deg,#22c55e 0%,#16a34a 50%,#15803d 100%); border:none; border-radius:10px; cursor:pointer; font-family:'Orbitron',monospace; font-size:clamp(14px,1.6vw,20px); font-weight:900; color:#fff; letter-spacing:2px; text-shadow:0 1px 3px rgba(0,0,0,0.5); box-shadow:0 6px 20px rgba(34,197,94,0.4),0 0 40px rgba(34,197,94,0.15),inset 0 1px 0 rgba(255,255,255,0.3); transition:transform 0.15s,box-shadow 0.15s; white-space:nowrap; flex-shrink:0; position:relative; overflow:hidden; }
+  #deal-btn::before { content:''; position:absolute; top:0; left:-100%; width:60%; height:100%; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.2),transparent); transition:left 0.4s; }
+  #deal-btn:hover::before { left:150%; }
+  #deal-btn:hover { transform:translateY(-2px); box-shadow:0 8px 28px rgba(34,197,94,0.55),0 0 50px rgba(34,197,94,0.2),inset 0 1px 0 rgba(255,255,255,0.3); }
+  #deal-btn:active { transform:translateY(0); }
+  #deal-btn:disabled { background:linear-gradient(135deg,#444 0%,#333 100%); box-shadow:none; cursor:not-allowed; opacity:0.6; }
+
+  /* RESULT OVERLAY */
+  #result-overlay { position:absolute; inset:0; z-index:10; display:none; align-items:center; justify-content:center; flex-direction:column; gap:10px; }
+  #result-overlay.show { display:flex; }
+  #result-overlay.win-overlay { background:rgba(0,20,10,0.7); }
+  #result-overlay.loss-overlay { background:rgba(30,0,0,0.75); }
+  #result-banner { font-family:'Orbitron',monospace; font-size:clamp(28px,5vw,60px); font-weight:900; letter-spacing:4px; animation:bannerPop 0.5s cubic-bezier(0.34,1.56,0.64,1) both; text-align:center; line-height:1.1; }
+  .win-banner { color:var(--neon-green); text-shadow:0 0 20px var(--neon-green),0 0 50px rgba(57,255,20,0.4); }
+  .loss-banner { color:var(--neon-pink); text-shadow:0 0 20px var(--neon-pink),0 0 50px rgba(255,45,120,0.4); }
+  @keyframes bannerPop { from{transform:scale(0.3) rotate(-5deg);opacity:0;} to{transform:scale(1) rotate(0);opacity:1;} }
+  #result-detail { font-family:'Rajdhani',sans-serif; font-size:clamp(14px,2vw,22px); font-weight:600; color:rgba(255,255,255,0.85); letter-spacing:1px; text-align:center; animation:fadeUp 0.4s 0.2s both; }
+  #result-mult { font-family:'Orbitron',monospace; font-size:clamp(20px,3vw,36px); font-weight:900; color:var(--gold); text-shadow:0 0 12px var(--gold); animation:fadeUp 0.4s 0.3s both; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(20px);} to{opacity:1;transform:translateY(0);} }
+  #result-btns { display:flex; gap:12px; margin-top:8px; animation:fadeUp 0.4s 0.45s both; }
+  .res-btn { padding:12px 28px; border-radius:8px; font-family:'Orbitron',monospace; font-size:clamp(11px,1.3vw,15px); font-weight:700; letter-spacing:1.5px; cursor:pointer; border:2px solid; transition:transform 0.15s,box-shadow 0.15s; }
+  .res-btn:hover { transform:translateY(-2px); }
+  .res-btn.primary { background:var(--neon-green); border-color:var(--neon-green); color:#000; box-shadow:0 0 20px rgba(57,255,20,0.4); }
+  .res-btn.secondary { background:rgba(0,245,255,0.1); border-color:var(--neon-cyan); color:var(--neon-cyan); box-shadow:0 0 15px rgba(0,245,255,0.2); }
+  .res-btn.danger { background:rgba(255,45,120,0.15); border-color:var(--neon-pink); color:var(--neon-pink); }
+
+  /* CONFETTI */
+  .confetti-piece { position:absolute; width:8px; height:8px; border-radius:2px; animation:confettiFall linear forwards; pointer-events:none; z-index:11; }
+  @keyframes confettiFall { 0%{transform:translateY(-10px) rotate(0deg);opacity:1;} 100%{transform:translateY(110vh) rotate(720deg);opacity:0;} }
+
+  /* DEALING MSG */
+  #dealing-msg { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-family:'Orbitron',monospace; font-size:22px; font-weight:900; color:var(--neon-cyan); text-shadow:0 0 20px var(--neon-cyan); letter-spacing:4px; z-index:8; opacity:0; pointer-events:none; transition:opacity 0.25s; }
+  #dealing-msg.show { opacity:1; }
+
+  /* MODAL */
+  #modal-overlay { position:absolute; inset:0; background:rgba(0,0,0,0.85); z-index:20; display:flex; align-items:center; justify-content:center; }
+  #modal { background:linear-gradient(145deg,#0a2a18 0%,#061a10 100%); border:1px solid rgba(245,200,66,0.4); border-radius:16px; padding:30px; max-width:420px; width:90%; box-shadow:0 0 60px rgba(0,0,0,0.8),0 0 30px rgba(245,200,66,0.1); animation:modalIn 0.4s cubic-bezier(0.34,1.56,0.64,1); }
+  @keyframes modalIn { from{transform:scale(0.7);opacity:0;} to{transform:scale(1);opacity:1;} }
+  #modal h2 { font-family:'Orbitron',monospace; font-size:20px; color:var(--gold); text-shadow:0 0 12px var(--gold); margin-bottom:16px; letter-spacing:2px; text-align:center; }
+  #modal p, #modal li { font-size:14px; color:rgba(255,255,255,0.8); line-height:1.7; margin-bottom:8px; }
+  #modal ul { padding-left:18px; }
+  #modal li { margin-bottom:4px; }
+  .modal-highlight { color:var(--neon-cyan); font-weight:700; }
+  #modal-close { margin-top:20px; width:100%; padding:14px; background:linear-gradient(135deg,#22c55e,#16a34a); border:none; border-radius:8px; font-family:'Orbitron',monospace; font-size:14px; font-weight:700; color:#fff; letter-spacing:2px; cursor:pointer; box-shadow:0 0 20px rgba(34,197,94,0.4); transition:transform 0.15s,box-shadow 0.15s; }
+  #modal-close:hover { transform:translateY(-2px); box-shadow:0 0 30px rgba(34,197,94,0.6); }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="table-bg"></div>
+
+  <div id="main-layout">
+    <div id="header">
+      <div id="title-wrap">
+        <h1>⚡ LIGHTNING SHOWDOWN</h1>
+        <span>HOLD'EM</span>
+      </div>
+      <div id="balance-wrap">
+        <div id="balance-label">BALANCE</div>
+        <div id="balance-display">$1,000</div>
+      </div>
+    </div>
+
+    <div id="paytable">
+      <h3>MULTIPLIER<br>PAYTABLE</h3>
+      <div class="pay-row" id="pay-royal"><span class="pay-icon">👑</span><span class="pay-name">Royal Flush</span><span class="pay-mult">1000×</span></div>
+      <div class="glow-line"></div>
+      <div class="pay-row" id="pay-sf"><span class="pay-icon">⚡</span><span class="pay-name">Str. Flush</span><span class="pay-mult">250×</span></div>
+      <div class="pay-row" id="pay-foak"><span class="pay-icon">💎</span><span class="pay-name">Four of a Kind</span><span class="pay-mult">100×</span></div>
+      <div class="pay-row" id="pay-fh"><span class="pay-icon">🏠</span><span class="pay-name">Full House</span><span class="pay-mult">40×</span></div>
+      <div class="pay-row" id="pay-flush"><span class="pay-icon">♦️</span><span class="pay-name">Flush</span><span class="pay-mult">20×</span></div>
+      <div class="pay-row" id="pay-str"><span class="pay-icon">📈</span><span class="pay-name">Straight</span><span class="pay-mult">10×</span></div>
+      <div class="pay-row" id="pay-toak"><span class="pay-icon">🎯</span><span class="pay-name">Three of a Kind</span><span class="pay-mult">5×</span></div>
+      <div class="pay-row" id="pay-tp"><span class="pay-icon">✌️</span><span class="pay-name">Two Pair</span><span class="pay-mult">3×</span></div>
+      <div class="pay-row" id="pay-op"><span class="pay-icon">👫</span><span class="pay-name">One Pair</span><span class="pay-mult">2×</span></div>
+      <div class="pay-row" id="pay-hc"><span class="pay-icon">🃏</span><span class="pay-name">High Card</span><span class="pay-mult">1.1×</span></div>
+    </div>
+
+    <div id="play-area">
+      <div class="hand-row">
+        <div class="hand-label">HOUSE HAND</div>
+        <div class="cards-row" id="house-cards"></div>
+        <div class="hand-result house-res" id="house-result"></div>
+      </div>
+      <div id="community-row">
+        <div id="community-label">COMMUNITY CARDS</div>
+        <div id="community-cards"></div>
+      </div>
+      <div class="hand-row">
+        <div class="hand-label active">YOUR HAND</div>
+        <div class="cards-row" id="player-cards"></div>
+        <div class="hand-result player-res" id="player-result"></div>
+      </div>
+    </div>
+
+    <div id="bet-area">
+      <div class="ante-label">ANTE<br>BET</div>
+      <div id="chips-row">
+        <button class="chip-btn chip-5"   onclick="setBetChip(5,this)">$5</button>
+        <button class="chip-btn chip-10"  onclick="setBetChip(10,this)">$10</button>
+        <button class="chip-btn chip-25"  onclick="setBetChip(25,this)">$25</button>
+        <button class="chip-btn chip-50"  onclick="setBetChip(50,this)">$50</button>
+        <button class="chip-btn chip-100" onclick="setBetChip(100,this)">$100</button>
+        <button class="chip-btn chip-250" onclick="setBetChip(250,this)">$250</button>
+      </div>
+      <div id="bet-mid">
+        <div id="bet-amount-display">$25</div>
+        <input type="range" id="bet-slider" min="5" max="500" value="25" step="5" oninput="onSlider(this.value)">
+        <div id="bet-sub">SLIDE OR CLICK CHIP</div>
+      </div>
+      <button id="deal-btn" onclick="dealHand()">⚡ DEAL</button>
+    </div>
+  </div>
+
+  <div id="dealing-msg">SHUFFLING...</div>
+
+  <div id="result-overlay">
+    <div id="result-banner"></div>
+    <div id="result-detail"></div>
+    <div id="result-mult"></div>
+    <div id="result-btns"></div>
+  </div>
+
+  <div id="modal-overlay">
+    <div id="modal">
+      <h2>⚡ HOW TO PLAY</h2>
+      <p><span class="modal-highlight">Lightning Showdown Hold'em</span> — super-fast, one-bet Texas Hold'em.</p>
+      <ul>
+        <li>Set your <span class="modal-highlight">Ante bet</span> with chip buttons or the slider.</li>
+        <li>Hit <span class="modal-highlight">DEAL</span> — cards are dealt face-down, then flip to reveal one by one.</li>
+        <li>You and the House each get <span class="modal-highlight">2 hole cards</span> + share <span class="modal-highlight">5 community cards</span>.</li>
+        <li>Best 5-card Texas Hold'em hand wins.</li>
+        <li>Beat the House → win based on <em>your</em> hand strength (see Paytable).</li>
+        <li>Ties or House wins → bet lost.</li>
+        <li><span class="modal-highlight">High Card wins</span> still pay 1.1× — a tiny profit!</li>
+      </ul>
+      <p style="margin-top:10px;color:rgba(255,255,255,0.5);font-size:12px;">Starting balance: $1,000 · Demo mode only</p>
+      <button id="modal-close" onclick="closeModal()">LET'S PLAY! ⚡</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── STATE ──────────────────────────────────────────────────────────────────
+let balance = 1000;
+let currentBet = 25;
+let gameActive = false;
+let lastWinAmount = 0;
+
+// ─── AUDIO ──────────────────────────────────────────────────────────────────
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let actx;
+function ensureAudio(){ if(!actx) actx = new AudioCtx(); }
+function playTone(freq,type,dur,vol=0.3,delay=0){
+  try{
+    ensureAudio();
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.connect(g); g.connect(actx.destination);
+    o.type=type; o.frequency.value=freq;
+    const t=actx.currentTime+delay;
+    g.gain.setValueAtTime(vol,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    o.start(t); o.stop(t+dur);
+  }catch(e){}
+}
+function playChipSound(){ playTone(800,'sine',0.08,0.2); }
+// Soft "shwip" flip sound per card
+function playFlipSound(i){ setTimeout(()=>{ playTone(340+i*10,'triangle',0.09,0.1); playTone(200,'sine',0.06,0.08,0.04); }, i*185); }
+function playWinSound(){ [523,659,784,1047].forEach((f,i)=>playTone(f,'sine',0.3,0.25,i*0.12)); }
+function playLossSound(){ playTone(200,'sawtooth',0.5,0.2); setTimeout(()=>playTone(150,'sawtooth',0.4,0.15),200); }
+function playBigWinSound(){ [523,659,784,1047,1319,1568].forEach((f,i)=>{ playTone(f,'sine',0.4,0.3,i*0.1); playTone(f/2,'sine',0.25,0.15,i*0.1+0.05); }); }
+
+// ─── DECK ────────────────────────────────────────────────────────────────────
+const SUITS = ['♠','♥','♦','♣'];
+const RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+const SUIT_COLOR = {'♠':'blk','♣':'blk','♥':'red','♦':'red'};
+function buildDeck(){ const d=[]; for(const s of SUITS) for(const r of RANKS) d.push({s,r,v:RANKS.indexOf(r)+2}); return d; }
+function shuffle(d){ for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]];} return d; }
+
+// ─── HAND EVAL ───────────────────────────────────────────────────────────────
+const MULTIPLIERS=[1.1,2,3,5,10,20,40,100,250,1000];
+const PAY_IDS=['pay-hc','pay-op','pay-tp','pay-toak','pay-str','pay-flush','pay-fh','pay-foak','pay-sf','pay-royal'];
+
+function evaluate5(hand){
+  const vals=hand.map(c=>c.v).sort((a,b)=>b-a);
+  const suits=hand.map(c=>c.s);
+  const isFlush=suits.every(s=>s===suits[0]);
+  let isStraight=vals.every((v,i)=>i===0||vals[i-1]-v===1);
+  if(!isStraight&&vals[0]===14&&vals[1]===5&&vals[2]===4&&vals[3]===3&&vals[4]===2){isStraight=true;vals.push(vals.shift());}
+  const counts={}; vals.forEach(v=>counts[v]=(counts[v]||0)+1);
+  const groups=Object.entries(counts).map(([v,c])=>({v:+v,c})).sort((a,b)=>b.c-a.c||b.v-a.v);
+  let rank=0,desc='';
+  if(isFlush&&isStraight&&vals[0]===14){rank=9;desc='Royal Flush';}
+  else if(isFlush&&isStraight){rank=8;desc='Str. Flush, '+RANKS[vals[0]-2]+' High';}
+  else if(groups[0].c===4){rank=7;desc='Four '+RANKS[groups[0].v-2]+'s';}
+  else if(groups[0].c===3&&groups[1].c===2){rank=6;desc='Full House, '+RANKS[groups[0].v-2]+'s Full';}
+  else if(isFlush){rank=5;desc='Flush, '+RANKS[vals[0]-2]+' High';}
+  else if(isStraight){rank=4;desc='Straight, '+RANKS[vals[0]-2]+' High';}
+  else if(groups[0].c===3){rank=3;desc='Three '+RANKS[groups[0].v-2]+'s';}
+  else if(groups[0].c===2&&groups[1].c===2){rank=2;desc='Two Pair, '+RANKS[groups[0].v-2]+'s & '+RANKS[groups[1].v-2]+'s';}
+  else if(groups[0].c===2){rank=1;desc='Pair of '+RANKS[groups[0].v-2]+'s';}
+  else{rank=0;desc=RANKS[vals[0]-2]+' High';}
+  return{rank,desc,vals:vals.slice()};
+}
+function combinations(arr,k){ if(k===0)return[[]]; if(!arr.length)return[]; const[h,...t]=arr; return [...combinations(t,k-1).map(c=>[h,...c]),...combinations(t,k)]; }
+function bestHand(cards){ let b=null; for(const c of combinations(cards,5)){const r=evaluate5(c);if(!b||r.rank>b.rank||(r.rank===b.rank&&compareVals(r.vals,b.vals)>0))b=r;} return b; }
+function compareVals(a,b){ for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i]; return 0; }
+function compareHands(p,h){ if(p.rank!==h.rank)return p.rank>h.rank?1:-1; return compareVals(p.vals,h.vals); }
+
+// ─── UTILS ───────────────────────────────────────────────────────────────────
+function fmt(n){ return '$'+n.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0}); }
+function updateBalance(){ document.getElementById('balance-display').textContent=fmt(balance); }
+
+// ─── CARD FACTORY ────────────────────────────────────────────────────────────
+// Creates a card-wrap element with back + front.
+// Card starts face-down.  Call inner.classList.add('flipped') to reveal.
+function makeCardWrap(card){
+  const cc = SUIT_COLOR[card.s];
+  const wrap = document.createElement('div');
+  wrap.className = 'card-wrap';
+
+  const inner = document.createElement('div');
+  inner.className = 'card-inner'; // starts at rotateY(180) = back showing
+
+  // Back face
+  const back = document.createElement('div');
+  back.className = 'card-face card-back';
+
+  // Front face
+  const front = document.createElement('div');
+  front.className = 'card-face card-front';
+  front.innerHTML =
+    '<div class="card-corner top-left">'
+    + '<span class="card-rank '+cc+'">'+card.r+'</span>'
+    + '<span class="card-suit-s '+cc+'">'+card.s+'</span>'
+    + '</div>'
+    + '<span class="card-center">'+card.s+'</span>'
+    + '<div class="card-corner bot-right">'
+    + '<span class="card-rank '+cc+'">'+card.r+'</span>'
+    + '<span class="card-suit-s '+cc+'">'+card.s+'</span>'
+    + '</div>';
+
+  inner.appendChild(back);
+  inner.appendChild(front);
+  wrap.appendChild(inner);
+  return wrap;
+}
+
+// Build a static face-down placeholder (used for idle state)
+function makeFaceDownSlot(){
+  const wrap = document.createElement('div');
+  wrap.className = 'card-wrap';
+  const inner = document.createElement('div');
+  inner.className = 'card-inner'; // rotateY(180) = back
+  const back = document.createElement('div');
+  back.className = 'card-face card-back';
+  // need a blank front so backface-visibility works
+  const front = document.createElement('div');
+  front.className = 'card-face card-front';
+  inner.appendChild(back);
+  inner.appendChild(front);
+  wrap.appendChild(inner);
+  return wrap;
+}
+
+// Populate all rows with face-down cards (idle/reset state)
+function showIdleCards(){
+  const pRow = document.getElementById('player-cards');
+  const hRow = document.getElementById('house-cards');
+  const cRow = document.getElementById('community-cards');
+  pRow.innerHTML = ''; hRow.innerHTML = ''; cRow.innerHTML = '';
+  for(let i=0;i<2;i++) pRow.appendChild(makeFaceDownSlot());
+  for(let i=0;i<2;i++) hRow.appendChild(makeFaceDownSlot());
+  for(let i=0;i<5;i++) cRow.appendChild(makeFaceDownSlot());
+}
+
+function clearResults(){
+  document.getElementById('player-result').className='hand-result player-res';
+  document.getElementById('player-result').textContent='';
+  document.getElementById('house-result').className='hand-result house-res';
+  document.getElementById('house-result').textContent='';
+  PAY_IDS.forEach(id=>document.getElementById(id).classList.remove('highlight'));
+}
+
+// ─── SLIDER / CHIPS ──────────────────────────────────────────────────────────
+function updateSliderGradient(){
+  const s=document.getElementById('bet-slider');
+  const pct=((s.value-s.min)/(s.max-s.min))*100;
+  s.style.setProperty('--pct',pct+'%');
+}
+function setBetChip(amount,btn){
+  if(gameActive)return;
+  playChipSound();
+  currentBet=Math.min(amount,balance);
+  document.getElementById('bet-slider').value=Math.min(currentBet,500);
+  document.getElementById('bet-amount-display').textContent=fmt(currentBet);
+  updateSliderGradient();
+  document.querySelectorAll('.chip-btn').forEach(b=>b.classList.remove('selected'));
+  btn.classList.add('selected');
+  setTimeout(()=>btn.classList.remove('selected'),300);
+}
+function onSlider(val){
+  if(gameActive)return;
+  currentBet=Math.min(parseInt(val),balance);
+  document.getElementById('bet-slider').value=currentBet;
+  document.getElementById('bet-amount-display').textContent=fmt(currentBet);
+  updateSliderGradient();
+}
+
+// ─── CONFETTI ────────────────────────────────────────────────────────────────
+function spawnConfetti(count=60){
+  const colors=['#f5c842','#39ff14','#00f5ff','#ff2d78','#fff','#ff6600'];
+  for(let i=0;i<count;i++){
+    const el=document.createElement('div');
+    el.className='confetti-piece';
+    el.style.cssText='left:'+Math.random()*100+'%;top:-20px;background:'+colors[~~(Math.random()*colors.length)]+';width:'+(6+Math.random()*8)+'px;height:'+(6+Math.random()*8)+'px;animation-duration:'+(1.5+Math.random()*2)+'s;animation-delay:'+(Math.random()*0.8)+'s';
+    document.getElementById('game').appendChild(el);
+    el.addEventListener('animationend',()=>el.remove());
+  }
+}
+
+// ─── MAIN DEAL ───────────────────────────────────────────────────────────────
+function dealHand(){
+  if(gameActive)return;
+  if(currentBet<=0||currentBet>balance){
+    document.getElementById('bet-amount-display').style.color='var(--neon-pink)';
+    setTimeout(()=>document.getElementById('bet-amount-display').style.color='',500);
+    return;
+  }
+  gameActive=true;
+  document.getElementById('deal-btn').disabled=true;
+  document.getElementById('result-overlay').className='';
+  clearResults();
+
+  balance-=currentBet;
+  updateBalance();
+
+  const msg=document.getElementById('dealing-msg');
+  msg.textContent='SHUFFLING...';
+  msg.classList.add('show');
+
+  setTimeout(()=>{
+    msg.textContent='DEALING...';
+    setTimeout(()=>{
+      msg.classList.remove('show');
+      runDeal();
+    }, 380);
+  }, 360);
+}
+
+// ─── DEAL SEQUENCE ───────────────────────────────────────────────────────────
+function runDeal(){
+  const deck = shuffle(buildDeck());
+  const pH = [deck[0], deck[2]];  // player hole
+  const hH = [deck[1], deck[3]];  // house hole
+  const com = [deck[4],deck[5],deck[6],deck[7],deck[8]]; // community
+
+  const pBest = bestHand([...pH,...com]);
+  const hBest = bestHand([...hH,...com]);
+
+  // Clear existing idle cards and set up real deal rows
+  const pRow=document.getElementById('player-cards');
+  const hRow=document.getElementById('house-cards');
+  const cRow=document.getElementById('community-cards');
+  pRow.innerHTML=''; hRow.innerHTML=''; cRow.innerHTML='';
+
+  // Dealing order: p0, h0, p1, h1, c0…c4 (mirrors real poker dealing)
+  const order = [
+    {card:pH[0],  row:pRow},
+    {card:hH[0],  row:hRow},
+    {card:pH[1],  row:pRow},
+    {card:hH[1],  row:hRow},
+    {card:com[0], row:cRow},
+    {card:com[1], row:cRow},
+    {card:com[2], row:cRow},
+    {card:com[3], row:cRow},
+    {card:com[4], row:cRow},
+  ];
+
+  const SLIDE_GAP  = 120;  // ms between each card sliding in
+  const FLIP_GAP   = 185;  // ms between each card flipping
+  const SLIDE_DUR  = 380;  // approx slide animation duration
+  const allWraps   = [];
+
+  // Phase A: slide all cards in face-down
+  order.forEach(({card,row}, i)=>{
+    setTimeout(()=>{
+      const wrap = makeCardWrap(card);
+      wrap.classList.add('slide-in');
+      wrap.style.animationDelay = '0ms'; // already inside setTimeout
+      row.appendChild(wrap);
+      allWraps[i] = wrap;
+      // soft "fwp" deal sound
+      playTone(270+i*8,'triangle',0.09,0.11);
+    }, i * SLIDE_GAP);
+  });
+
+  const allSlideDone = order.length * SLIDE_GAP + SLIDE_DUR + 80;
+
+  // Phase B: flip all cards face-up one by one
+  setTimeout(()=>{
+    allWraps.forEach((wrap,i)=>{
+      setTimeout(()=>{
+        const inner = wrap.querySelector('.card-inner');
+        if(inner) inner.classList.add('flipped');
+        playFlipSound(0); // immediate, offset via outer setTimeout
+      }, i * FLIP_GAP);
+    });
+
+    const allFlipDone = allWraps.length * FLIP_GAP + 550;
+
+    // Phase C: show hand results
+    setTimeout(()=>{
+      const pRes=document.getElementById('player-result');
+      const hRes=document.getElementById('house-result');
+      pRes.textContent='PLAYER: '+pBest.desc.toUpperCase();
+      hRes.textContent='HOUSE: '+hBest.desc.toUpperCase();
+      pRes.classList.add('show');
+      hRes.classList.add('show');
+      PAY_IDS.forEach(id=>document.getElementById(id).classList.remove('highlight'));
+      document.getElementById(PAY_IDS[pBest.rank]).classList.add('highlight');
+
+      setTimeout(()=>resolveHand(pBest,hBest), 500);
+    }, allFlipDone);
+
+  }, allSlideDone);
+}
+
+// ─── RESOLVE ─────────────────────────────────────────────────────────────────
+function resolveHand(pBest,hBest){
+  if(compareHands(pBest,hBest)<=0){
+    showLoss(hBest);
+  } else {
+    const mult=MULTIPLIERS[pBest.rank];
+    const payout=Math.floor(currentBet*mult);
+    const profit=payout-currentBet;
+    balance+=payout; lastWinAmount=profit;
+    updateBalance();
+    const bEl=document.getElementById('balance-display');
+    bEl.classList.add('win-flash');
+    setTimeout(()=>bEl.classList.remove('win-flash'),600);
+    showWin(pBest,mult,payout,profit);
+  }
+}
+
+function showWin(pBest,mult,payout,profit){
+  if(pBest.rank>=7){playBigWinSound();spawnConfetti(100);}
+  else{playWinSound();spawnConfetti(55);}
+  const ov=document.getElementById('result-overlay');
+  document.getElementById('result-banner').className='win-banner';
+  document.getElementById('result-banner').textContent=pBest.rank>=8?'🔥 LEGENDARY WIN!':pBest.rank>=6?'💎 BIG WIN!':'⚡ YOU WIN!';
+  document.getElementById('result-detail').textContent=pBest.desc.toUpperCase()+' · '+fmt(profit)+' PROFIT · Total Paid: '+fmt(payout);
+  document.getElementById('result-mult').textContent=mult+'× MULTIPLIER';
+  document.getElementById('result-btns').innerHTML='<button class="res-btn primary" onclick="nextHand()">▶ NEXT HAND</button><button class="res-btn secondary" onclick="doubleOrNothing()">⚡ DOUBLE OR NOTHING</button>';
+  ov.className='show win-overlay';
+}
+
+function showLoss(hBest){
+  playLossSound();
+  const ov=document.getElementById('result-overlay');
+  document.getElementById('result-banner').className='loss-banner';
+  document.getElementById('result-banner').textContent='HOUSE WINS';
+  document.getElementById('result-detail').textContent='House had: '+hBest.desc.toUpperCase()+' — BET LOST';
+  document.getElementById('result-mult').textContent=fmt(currentBet)+' LOST';
+  document.getElementById('result-btns').innerHTML='<button class="res-btn danger" onclick="nextHand()">↩ TRY AGAIN</button>';
+  ov.className='show loss-overlay';
+  if(balance<=0){
+    setTimeout(()=>{
+      document.getElementById('result-detail').textContent+=' · OUT OF CHIPS!';
+      document.getElementById('result-btns').innerHTML='<button class="res-btn primary" onclick="resetBalance()">🔄 RELOAD $1,000</button>';
+    },80);
+  }
+}
+
+function nextHand(){
+  document.getElementById('result-overlay').className='';
+  gameActive=false;
+  document.getElementById('deal-btn').disabled=false;
+  clearResults();
+  showIdleCards(); // back to face-down idle view
+  if(currentBet>balance){
+    currentBet=balance;
+    document.getElementById('bet-slider').value=Math.min(currentBet,500);
+    document.getElementById('bet-amount-display').textContent=fmt(currentBet);
+    updateSliderGradient();
+  }
+}
+
+function doubleOrNothing(){
+  const amount=lastWinAmount;
+  const won=Math.random()<0.5;
+  if(won){
+    balance+=amount; updateBalance();
+    const bEl=document.getElementById('balance-display');
+    bEl.classList.add('win-flash'); setTimeout(()=>bEl.classList.remove('win-flash'),600);
+    playBigWinSound(); spawnConfetti(80);
+    document.getElementById('result-banner').className='win-banner';
+    document.getElementById('result-banner').textContent='⚡ DOUBLED!';
+    document.getElementById('result-detail').textContent='+'+fmt(amount)+' MORE! Total: '+fmt(balance);
+    document.getElementById('result-mult').textContent='DOUBLE WIN!';
+    document.getElementById('result-btns').innerHTML='<button class="res-btn primary" onclick="nextHand()">▶ NEXT HAND</button>';
+  } else {
+    balance-=amount; if(balance<0)balance=0;
+    updateBalance(); playLossSound();
+    document.getElementById('result-banner').className='loss-banner';
+    document.getElementById('result-banner').textContent='DOUBLED LOST!';
+    document.getElementById('result-detail').textContent='The gamble failed — profit lost.';
+    document.getElementById('result-mult').textContent='';
+    document.getElementById('result-btns').innerHTML='<button class="res-btn danger" onclick="nextHand()">↩ BACK</button>';
+  }
+}
+
+function resetBalance(){ balance=1000; updateBalance(); nextHand(); }
+function closeModal(){ document.getElementById('modal-overlay').style.display='none'; }
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+updateSliderGradient();
+updateBalance();
+showIdleCards(); // show face-down cards immediately on page load
+
+document.addEventListener('click',()=>{ try{ensureAudio();actx.resume();}catch(e){} },{once:true});
+</script>
+</body>
+</html>
